@@ -1,0 +1,29 @@
+name: batch0001
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/batch0001.yml'
+
+jobs:
+  batch0001:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar PyTorch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar batch0001
+        run: cd lab && python -u batch0001.py
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: batch0001
+          path: |
+            lab/batch0001.json
+            lab/corpus-manifesto.json
