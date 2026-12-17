@@ -1,0 +1,25 @@
+name: alfa-extremo
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/alfa-extremo.yml'
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: instalar torch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: rodar alfa extremo
+        run: cd lab && python -u alfa_extremo.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-extremo
+          path: lab/alfa-extremo.json
+          if-no-files-found: warn
