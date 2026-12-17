@@ -1,0 +1,59 @@
+name: forja-v2
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "forja/forja_kernel_v2.cpp"
+      - ".github/workflows/forja-v2.yml"
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Info do runner
+        run: |
+          nproc
+          lscpu | head -n 30
+          g++ --version
+          python3 --version
+
+      - name: C++ OpenMP kernel v2 (2 threads)
+        run: |
+          g++ -O3 -march=native -fopenmp forja/forja_kernel_v2.cpp -o /tmp/forja_kernel_v2
+          OMP_NUM_THREADS=2 /tmp/forja_kernel_v2
+
+      - name: Instalar PyTorch CPU
+        run: python3 -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: PyTorch matmul 1024 (2 threads)
+        env:
+          OMP_NUM_THREADS: "2"
+        run: |
+          python3 - <<'PY'
+          import time
+          import torch
+          torch.set_num_threads(2)
+          try:
+              torch.set_num_interop_threads(1)
+          except RuntimeError:
+              pass
+          print(f"torch {torch.__version__} threads={torch.get_num_threads()}", flush=True)
+          n = 1024
+          a = torch.full((n, n), 0.5)
+          b = torch.full((n, n), 0.25)
+          for _ in range(5):
+              c = a @ b
+          iters = 20
+          t0 = time.perf_counter()
+          for _ in range(iters):
+              c = a @ b
+          dt = time.perf_counter() - t0
+          gflops = 2.0 * n**3 * iters / dt / 1e9
+          print(f"TORCH matmul1024 {dt / iters:.4f}s/iter {iters} iters soma={c.sum().item():.1f}")
+          print(f"TORCH GFLOPS: {gflops:.2f}")
+          PY
