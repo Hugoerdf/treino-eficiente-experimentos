@@ -1,0 +1,25 @@
+name: EXP-0010 - piloto Muon
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/exp0010-piloto.yml
+jobs:
+  piloto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Instalar PyTorch CPU
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: EXP-0010 piloto Muon
+        run: cd lab && python exp0010.py --piloto
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exp0010-piloto
+          path: |
+            lab/exp0010-piloto.json
+            lab/corpus-manifesto.json
