@@ -1,0 +1,21 @@
+name: screen2
+on:
+  push:
+    paths: ['.github/workflows/screen2.yml']
+  workflow_dispatch:
+jobs:
+  screen2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u screen2.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen2
+          path: lab/screen2.json
+          if-no-files-found: ignore
