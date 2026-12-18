@@ -1,0 +1,27 @@
+name: alfa-confirm
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/alfa_confirm.py
+      - .github/workflows/alfa-confirm.yml
+jobs:
+  alfa-confirm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [73, 74, 75, 76, 77]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u alfa_confirm.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-confirm-seed-${{ matrix.seed }}
+          path: lab/alfa-confirm.json
