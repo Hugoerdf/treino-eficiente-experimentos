@@ -1,0 +1,22 @@
+name: alfa-neg
+on: workflow_dispatch
+jobs:
+  alfa-neg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [70, 71, 72]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - working-directory: lab
+        run: SEED=${{ matrix.seed }} python -u alfa_neg.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alfa-neg-seed-${{ matrix.seed }}
+          path: lab/alfa-neg.json
