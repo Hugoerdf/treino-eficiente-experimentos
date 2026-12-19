@@ -1,0 +1,27 @@
+name: piloto-fatorial
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/piloto_fatorial.py
+      - .github/workflows/piloto-fatorial.yml
+jobs:
+  piloto-fatorial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [78, 79, 80, 81, 82]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u piloto_fatorial.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: piloto-fatorial-seed-${{ matrix.seed }}
+          path: lab/piloto-fatorial.json
