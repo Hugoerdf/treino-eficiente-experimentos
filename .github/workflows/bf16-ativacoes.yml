@@ -1,0 +1,35 @@
+name: bf16-ativacoes
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/bf16_ativacoes.py
+      - .github/workflows/bf16-ativacoes.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bf16-ativacoes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar PyTorch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar seed ${{ matrix.seed }}
+        run: cd lab && SEED=${{ matrix.seed }} python -u bf16_ativacoes.py
+      - name: Enviar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bf16-ativacoes-seed-${{ matrix.seed }}
+          path: lab/bf16-ativacoes.json
