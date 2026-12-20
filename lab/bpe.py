@@ -26,6 +26,11 @@ PRETOKEN = re.compile(rb" ?[A-Za-z_][A-Za-z0-9_]*| ?[0-9]+|\s+|[^\sA-Za-z0-9_]+"
 VOCABS = [1024, 2048, 4096, 8192]
 ALFA, LR, PASSOS, BATCH = 0.1, 1e-3, 600, 8
 SEEDS = list(range(400, 412))
+# FREEZE: contexto iso-bytes = 128 bytes (byte256 ctx128). Qualquer
+# ctx derivado de outra base (ex. 512 -> ctx299 p/ bpt 1,7138) e bug,
+# nao desenho: o preflight aborta se divergir da simulacao selada.
+CTX_BYTES = 128
+BPT_SIMULACAO = {1024: 2.5589, 2048: 2.9927, 4096: 3.3665, 8192: 3.6919}
 
 
 # ---------------------------------------------------------- tokenizador
@@ -58,6 +63,12 @@ def treinar_merges(dados_treino, vocab_max):
                 pares[(a, b)] -= n
                 if pares[(a, b)] <= 0:
                     del pares[(a, b)]
+                else:
+                    # Re-inserir com a contagem nova: sem isto, um par cuja
+                    # contagem diminuiu fica so com entradas stale no heap
+                    # e pode nunca ser reconsiderado (merges a menos /
+                    # compressao pior, dependente da ordem dos dados).
+                    heapq.heappush(heap, (-pares[(a, b)], (a, b)))
                 onde[(a, b)].discard(w)
             nova, i = [], 0
             while i < len(w):
@@ -118,7 +129,20 @@ class Codificador:
 
 
 def ctx_iso_bytes(bytes_por_token):
-    return max(8, round(128 / bytes_por_token))
+    return max(8, round(CTX_BYTES / bytes_por_token))
+
+
+def modulos_elegiveis(toks_split, ctx):
+    """Modulos onde cabe uma janela (x=ctx, y=ctx deslocado 1).
+
+    A amostragem sorteia inicio em [0, len-ctx-1): exige len > ctx+1
+    TOKENS. Filtrar por bytes (>200) nao basta: um modulo curto
+    tokenizado pode ter menos tokens que ctx+1 (run 50664678994,
+    seed407: len-ctx-1=-45 -> randint com limite negativo).
+    Excluir e renormalizar os pesos alfa sobre os elegiveis e
+    equivalente a re-sortear ate sair um elegivel.
+    """
+    return {m: d for m, d in toks_split.items() if len(d) > ctx + 1}
 
 
 def loss_por_byte(soma_ce_nats, bytes_alvo):
@@ -165,11 +189,26 @@ def _preflight():
     treino, val, corpus, modulos = base.carregar_corpus()
     dados_treino = bytes(treino.tolist())
     merges = treinar_merges(dados_treino, max(VOCABS))
+    # Fail-closed: corpus tem hash selado e a simulacao mediu a
+    # compressao no mesmo corpus. Merges a menos ou bpt longe da
+    # simulacao = bug de treino/dados, abortar antes da matriz
+    # (run 50664678994: bpt1024=1,7138 vs 2,5589 simulado).
+    assert len(merges) == max(VOCABS) - 256, \
+        f"merges incompletos: {len(merges)} != {max(VOCABS) - 256}"
     info = {}
+    bpt_ant = 0.0
     for v in VOCABS:
         cod = Codificador(merges, v)
         tok = cod.codificar(dados_treino)
         bpt = len(dados_treino) / len(tok)
+        assert bpt > bpt_ant, f"bpt nao monotono em vocab {v}: {bpt}"
+        bpt_ant = bpt
+        esperado = BPT_SIMULACAO[v]
+        # Tolerancia 2%: a correcao do heap (re-inserir pares que
+        # diminuiram) melhora merges vs simulacao ~0,2-1% em corpus
+        # local; divergencia tipo 1,7138 vs 2,5589 (-33%) continua a abortar.
+        assert abs(bpt - esperado) / esperado < 0.02, \
+            f"bpt vocab {v} divergiu da simulacao: {bpt:.4f} vs {esperado}"
         info[str(v)] = {"bytes_por_token_treino": bpt,
                         "ctx_iso_bytes": ctx_iso_bytes(bpt),
                         "tokens_treino": len(tok)}
@@ -201,10 +240,10 @@ def main():
     # tokeniza modulos por vocab (bytes originais recuperados dos tensores)
     bytes_mod = {c: {m: bytes(t.tolist()) for m, t in d.items()}
                  for c, d in modulos.items()}
-    condicoes = [("byte256", 256, 128)]
+    condicoes = [("byte256", 256, CTX_BYTES)]
     for v in VOCABS:
         condicoes.append((f"bpe{v}", v, manifesto["vocabs"][str(v)]["ctx_iso_bytes"]))
-    condicoes.append(("bpe4096-ctx128", 4096, 128))  # secundario iso-tokens
+    condicoes.append(("bpe4096-ctx128", 4096, CTX_BYTES))  # secundario iso-tokens
 
     torch.manual_seed(seed)
     m0 = base.Transformer(384, 12, 6, 128, vocab=256)
@@ -217,9 +256,16 @@ def main():
     for nome, vocab, ctx in condicoes[rot:] + condicoes[:rot]:
         cod = Codificador(merges, vocab) if vocab > 256 else None
         tam = tamanhos_tokens(merges, vocab)
-        toks = {c: {m: (cod.codificar(b) if cod else list(b))
-                    for m, b in d.items() if len(b) > 200}
-                for c, d in bytes_mod.items()}
+        toks_todos = {c: {m: (cod.codificar(b) if cod else list(b))
+                          for m, b in d.items() if len(b) > 200}
+                      for c, d in bytes_mod.items()}
+        # Elegibilidade em TOKENS para este ctx (ver modulos_elegiveis):
+        # modulo curto demais para a janela sai da amostragem e da
+        # avaliacao, em vez de rebentar no randint.
+        toks = {c: modulos_elegiveis(d, ctx) for c, d in toks_todos.items()}
+        excluidos = {c: len(toks_todos[c]) - len(toks[c]) for c in toks}
+        assert toks["treino"] and toks["validacao"], \
+            f"{nome}: sem modulos elegiveis p/ ctx={ctx} excluidos={excluidos}"
         modelo = base.Transformer(384, 12, 6, ctx, vocab=vocab)
         with torch.no_grad():
             for k, v in modelo.state_dict().items():
@@ -257,6 +303,7 @@ def main():
                                   modelo, toks["validacao"], ctx, vocab, tam), 5)})
         dt = time.perf_counter() - t0
         r = {"condicao": nome, "vocab": vocab, "ctx": ctx, "seed": seed,
+             "modulos_excluidos_curto": excluidos,
              "params": sum(p.numel() for p in params),
              "loss_byte_final": curva[-1]["loss_byte_val"],
              "tempo_s": round(dt, 2), "curva": curva}
@@ -277,6 +324,8 @@ def _avaliar(modelo, toks_val, ctx, vocab, tam):
     with torch.no_grad():
         for m in sorted(toks_val):
             dados = toks_val[m]
+            if len(dados) <= ctx + 1:
+                continue  # curto demais p/ uma janela; nao contribui
             for ini in range(0, len(dados) - ctx - 1, ctx):
                 x = torch.tensor([dados[ini:ini + ctx]])
                 y = dados[ini + 1:ini + ctx + 1]
