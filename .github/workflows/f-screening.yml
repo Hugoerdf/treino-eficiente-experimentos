@@ -1,0 +1,30 @@
+name: f-screening
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/f_screening.py
+      - lab/f_politicas.py
+      - .github/workflows/f-screening.yml
+permissions:
+  contents: read
+jobs:
+  f-screening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [104, 105, 106, 107, 108, 109, 110, 111]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u f_screening.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f-screening-seed-${{ matrix.seed }}
+          path: lab/f-screening.json
