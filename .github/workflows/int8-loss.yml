@@ -1,0 +1,36 @@
+name: int8-loss
+
+on:
+  workflow_dispatch:
+    inputs:
+      passos:
+        description: "Passos por braco (100 screening, 600 validacao)"
+        required: true
+        default: "100"
+        type: choice
+        options:
+          - "100"
+          - "600"
+
+jobs:
+  int8-loss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1600, 1601, 1602, 1603, 1604, 1605, 1606, 1607, 1608, 1609, 1610, 1611]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar torch (CPU)
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar int8 loss (4 bracos)
+        run: cd lab && SEED=${{ matrix.seed }} PASSOS=${{ inputs.passos }} python -u int8_loss.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: int8-loss-seed-${{ matrix.seed }}
+          path: lab/int8-loss.json
