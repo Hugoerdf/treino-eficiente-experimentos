@@ -1,0 +1,28 @@
+name: dados-verificaveis
+
+on:
+  workflow_dispatch:
+
+jobs:
+  dados-verificaveis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [900, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar torch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar seed ${{ matrix.seed }}
+        run: cd lab && SEED=${{ matrix.seed }} python -u dados_verificaveis.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dados-verificaveis-seed-${{ matrix.seed }}
+          path: lab/dados-verificaveis.json
