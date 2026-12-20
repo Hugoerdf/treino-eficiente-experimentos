@@ -1,0 +1,31 @@
+name: alfa-passo
+# Matriz final reconciliada (ChatGPT 2026-12-20): 11 condicoes x seeds 88-95.
+# Fase 1 autorizada pelo ChatGPT 2026-12-20 sem condicoes novas; FREEZE.md.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/alfa_passo.py
+      - .github/workflows/alfa-passo.yml
+permissions:
+  contents: read
+jobs:
+  alfa-passo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [88, 89, 90, 91, 92, 93, 94, 95]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u alfa_passo.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-passo-seed-${{ matrix.seed }}
+          path: lab/alfa-passo.json
