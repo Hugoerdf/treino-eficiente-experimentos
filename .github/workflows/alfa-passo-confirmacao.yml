@@ -6,6 +6,10 @@ on:
         description: "N seeds desde 132 (minimo 24)"
         required: true
         default: "24"
+      seed_inicio:
+        description: "Seed inicial"
+        required: true
+        default: "132"
 permissions:
   contents: read
 jobs:
@@ -34,8 +38,9 @@ jobs:
           python3 - <<'PY'
           import json, os
           n = int("${{ inputs.n_seeds }}")
-          assert 24 <= n <= 624, n
-          seeds = list(range(132, 132 + n))
+          seed_inicio = int("${{ inputs.seed_inicio }}")
+          assert 24 <= n <= 200, n
+          seeds = list(range(seed_inicio, seed_inicio + n))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"seeds={json.dumps(seeds)}\n")
           PY
