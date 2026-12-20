@@ -1,0 +1,23 @@
+name: mtp
+on:
+  push:
+    paths: [lab/mtp.py, .github/workflows/mtp.yml]
+jobs:
+  mtp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u mtp.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtp-seed-${{ matrix.seed }}
+          path: lab/mtp.json
