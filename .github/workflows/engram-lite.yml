@@ -1,0 +1,26 @@
+name: engram-lite
+on:
+  workflow_dispatch:
+jobs:
+  engram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar torch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar seed ${{ matrix.seed }}
+        run: cd lab && SEED=${{ matrix.seed }} python -u engram.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engram-seed-${{ matrix.seed }}
+          path: lab/engram.json
