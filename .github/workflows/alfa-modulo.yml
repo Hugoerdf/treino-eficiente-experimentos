@@ -1,0 +1,50 @@
+name: alfa-modulo
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/alfa_modulo.py
+      - .github/workflows/alfa-modulo.yml
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u alfa_modulo.py --preflight --manifesto-out alfa-modulo-manifesto.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-modulo-manifesto
+          path: lab/alfa-modulo-manifesto.json
+          if-no-files-found: warn
+  alfa-modulo:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [112, 113, 114, 115, 116, 117, 118, 119]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: alfa-modulo-manifesto
+          path: lab/
+      - run: cd lab && SEED=${{ matrix.seed }} python -u alfa_modulo.py --manifesto alfa-modulo-manifesto.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-modulo-seed-${{ matrix.seed }}
+          path: lab/alfa-modulo.json
