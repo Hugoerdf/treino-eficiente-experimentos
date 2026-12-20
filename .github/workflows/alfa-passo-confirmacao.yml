@@ -1,0 +1,66 @@
+name: alfa-passo-confirmacao
+on:
+  workflow_dispatch:
+    inputs:
+      n_seeds:
+        description: "N seeds desde 132 (minimo 24)"
+        required: true
+        default: "24"
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u alfa_passo_confirmacao.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alfa-passo-confirmacao-manifesto
+          path: lab/alfa-passo-confirmacao-manifesto.json
+  gerar-matriz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.gerar.outputs.seeds }}
+    steps:
+      - id: gerar
+        run: |
+          python3 - <<'PY'
+          import json, os
+          n = int("${{ inputs.n_seeds }}")
+          assert 24 <= n <= 624, n
+          seeds = list(range(132, 132 + n))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"seeds={json.dumps(seeds)}\n")
+          PY
+  confirmacao:
+    needs: [preflight, gerar-matriz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        seed: ${{ fromJson(needs.gerar-matriz.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: alfa-passo-confirmacao-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u alfa_passo_confirmacao.py --manifesto alfa-passo-confirmacao-manifesto.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alfa-passo-confirmacao-seed-${{ matrix.seed }}
+          path: lab/alfa-passo-confirmacao.json
