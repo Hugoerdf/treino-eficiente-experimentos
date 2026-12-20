@@ -1,0 +1,34 @@
+name: bf16-600-retry126
+
+on:
+  push:
+    paths:
+      - ".github/workflows/bf16-600-retry126.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bf16-600:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [126]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar PyTorch CPU
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Rodar BF16-600 seed 126
+        run: cd lab && SEED=126 python -u bf16_600.py
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bf16-600-seed-126
+          path: lab/bf16-600.json
