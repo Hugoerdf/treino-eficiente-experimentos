@@ -52,7 +52,7 @@ jobs:
           import json, os
           n = int(os.environ["N_SEEDS"])
           ini = int(os.environ["SEED_INICIO"])
-          assert 1 <= n <= 96, "n_seeds fora de 1..96"
+          assert 1 <= n <= 210, "n_seeds fora de 1..210"
           assert ini >= 200, "seed_inicio deve ser >= 200"
           seeds = list(range(ini, ini + n))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
