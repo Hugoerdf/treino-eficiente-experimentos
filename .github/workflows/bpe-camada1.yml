@@ -1,0 +1,48 @@
+name: bpe-camada1
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u bpe.py --preflight
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bpe-manifesto
+          path: lab/bpe-manifesto.json
+          if-no-files-found: warn
+  bpe:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: bpe-manifesto
+          path: lab/
+      - run: cd lab && SEED=${{ matrix.seed }} python -u bpe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bpe-seed-${{ matrix.seed }}
+          path: lab/bpe.json
+          if-no-files-found: warn
