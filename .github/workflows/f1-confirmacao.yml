@@ -1,0 +1,90 @@
+name: f1-confirmacao
+
+on:
+  workflow_dispatch:
+    inputs:
+      n_seeds:
+        description: "Numero de seeds"
+        required: true
+        default: "24"
+        type: string
+      seed_inicio:
+        description: "Seed inicial"
+        required: true
+        default: "200"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install numpy && pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Preflight
+        run: cd lab && python -u f1_confirmacao.py --preflight
+      - name: Upload manifesto
+        uses: actions/upload-artifact@v4
+        with:
+          name: f1-confirmacao-manifesto
+          path: lab/f1-confirmacao-manifesto.json
+
+  gerar-matriz:
+    runs-on: ubuntu-latest
+    outputs:
+      seeds: ${{ steps.matriz.outputs.seeds }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: matriz
+        env:
+          N_SEEDS: ${{ inputs.n_seeds }}
+          SEED_INICIO: ${{ inputs.seed_inicio }}
+        run: |
+          python - <<'PY'
+          import json, os
+          n = int(os.environ["N_SEEDS"])
+          ini = int(os.environ["SEED_INICIO"])
+          assert 1 <= n <= 96, "n_seeds fora de 1..96"
+          assert ini >= 200, "seed_inicio deve ser >= 200"
+          seeds = list(range(ini, ini + n))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"seeds={json.dumps(seeds)}\n")
+          PY
+
+  confirmacao:
+    needs: [preflight, gerar-matriz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        seed: ${{ fromJSON(needs.gerar-matriz.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install numpy && pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Download manifesto
+        uses: actions/download-artifact@v4
+        with:
+          name: f1-confirmacao-manifesto
+          path: lab
+      - name: Confirmacao seed ${{ matrix.seed }}
+        run: cd lab && SEED=${{ matrix.seed }} python -u f1_confirmacao.py --manifesto f1-confirmacao-manifesto.json
+      - name: Upload resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f1-confirmacao-seed-${{ matrix.seed }}
+          path: lab/f1-confirmacao.json
