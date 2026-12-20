@@ -1,0 +1,29 @@
+name: bf16-600
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - lab/bf16_600.py
+      - .github/workflows/bf16-600.yml
+permissions:
+  contents: read
+jobs:
+  bf16-600:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u bf16_600.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bf16-600-seed-${{ matrix.seed }}
+          path: lab/bf16-600.json
