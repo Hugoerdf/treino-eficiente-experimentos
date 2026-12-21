@@ -1,0 +1,27 @@
+name: ple-lite
+# SO workflow_dispatch: upload nao dispara nada.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ple:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110, 1111]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u ple.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ple-seed-${{ matrix.seed }}
+          path: lab/ple.json
