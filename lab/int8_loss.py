@@ -163,7 +163,7 @@ class _LinearFQ:
                 dx = _fq_linhas(dy2, sr=sr, ger=ger) @ _fq_colunas(peso)
                 # dW: contracao M; SR em dY^T, RTN em X
                 x2 = x.reshape(-1, x.shape[-1])
-                dw = _fq_linhas(dy2.T.contiguous(), sr=sr, ger=ger) @ _fq_colunas(x2).T
+                dw = _fq_linhas(dy2.T.contiguous(), sr=sr, ger=ger) @ _fq_colunas(x2)
                 db = dy2.sum(0) if ctx.tem_bias else None
                 return dx.reshape(x.shape), dw, db
 
