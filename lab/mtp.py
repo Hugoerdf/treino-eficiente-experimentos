@@ -24,7 +24,16 @@ def lambdas(braco):
     k = K[braco]
     if braco == "mtp2-lambda1":
         return [1.0] * (k - 1)
-    return [0.5 ** i for i in range(k - 1)]  # i=0 -> horizonte2
+    # FREEZE: L = L_t+1 + sum_h 0.5^(h-1) L_t+h, h=2..k
+    # i=0 -> horizonte2 -> peso 0.5 (NAO 1.0; 1.0 e o braco lambda1)
+    return [0.5 ** (i + 1) for i in range(k - 1)]
+
+
+def janela(k, ctx):
+    """Bytes pedidos ao lote: entrada ctx + alvos deslocados.
+    K=1 precisa ctx+1 (alvo t+1 da ultima posicao); ctx+k-1 dava
+    alvo com ctx-1 por sequencia -> 1016 vs 1024 logits (run 50664453269)."""
+    return max(ctx + 1, ctx + k - 1)
 
 
 def custo_extra(k, d=384, vocab=256, corpo=PARAMS):
@@ -76,13 +85,14 @@ def treinar(braco, seed, cfg, val, modulos, estado, orcamento_s=None):
                 time.perf_counter() - t0 >= orcamento_s:
             break
         # janela estendida: ctx+k-1 bytes, entrada ctx, alvos deslocados
-        x, y1 = lote(modulos["treino"], cfg["batch"], cfg["ctx"] + k - 1,
+        x, y1 = lote(modulos["treino"], cfg["batch"], janela(k, cfg["ctx"]),
                      ger, ALFA, contagens)
         entrada = x[:, :cfg["ctx"]]
         h = tronco(modelo, entrada)
         logits1 = modelo.saida(h)
-        loss = F.cross_entropy(logits1.reshape(-1, 256),
-                               x[:, 1:cfg["ctx"] + 1].reshape(-1))
+        alvo1 = x[:, 1:cfg["ctx"] + 1]
+        assert alvo1.shape == entrada.shape, (braco, alvo1.shape, entrada.shape)
+        loss = F.cross_entropy(logits1.reshape(-1, 256), alvo1.reshape(-1))
         perdas_h[0] += loss.item()
         for i, lg in enumerate(cabecas(h)):
             alvo = x[:, 2 + i:cfg["ctx"] + 2 + i]
