@@ -8,7 +8,7 @@ x = tamanho/frequencia do modulo. 8 condicoes shortlist (simulacao.py,
   controlos  alfa fixo -0.75 / -0.5 / 0.1
 Protecoes em TODAS as condicoes (controlos incluidos, comparacao causal
 limpa; desvio face ao historico sem piso, registado): probabilidade minima
-p_min=2e-4 por modulo (mistura uniforme 2,88% com 144 modulos); divida
+p_min=2e-4 por modulo (mistura uniforme 2,86% com 143 modulos); divida
 clipada a [-2,2]. Modelo 21,4M, 100 passos, batch 8, ctx 128, AdamW
 lr 1e-3 constante sem scheduler/warmup, betas 0,9/0,95, wd 0,1 matrizes /
 0 resto, clip 1,0. Mesma inicializacao e mesmo gerador por seed; ordem das
@@ -19,7 +19,7 @@ reposicao, consumo de RNG pareado; B-alfa recalcula p a cada sequencia
 Seeds proprias 112-119 (8, potencia; matriz 11x8 congelada 2026-12-20,
 FREEZE.md A-H; nao reutilizar seeds de outras lanes).
 PREFLIGHT OBRIGATORIO (FREEZE F): um job unico corre --preflight (sem
-treinar), gera o manifesto real unico (144 modulos, hashes, JS real) como
+treinar), gera o manifesto real unico (143 modulos, hashes, JS real) como
 artefacto; os jobs da matriz descarregam esse manifesto, abortam se o
 hash/inventario/corpus/config locais diferirem dele e usam exatamente o
 inventario/JS/config do manifesto. Treinar sem --manifesto aborta.
@@ -46,14 +46,15 @@ except ImportError:  # testes do nucleo sem torch
 
 PARAMS = 21_441_792
 SEEDS = [112, 113, 114, 115, 116, 117, 118, 119]
-M_ESPERADO = 144
+M_ESPERADO = 143  # inventario real (preflight 2026-12-21: M=143;
+# 144 era assumido da pre-auditoria, corrigido sem mudar condicoes/seeds)
 P_MIN = 2e-4
 DIVIDA_TETO = 2.0
 ALFA_CLIP = 2.0  # limites L=-2, U=+2 (A-loglin e B-alfa)
 TEMPERATURA = 1.0  # softmax(l_m / TEMPERATURA); sem temperatura livre
 BETA_C = 0.0  # C-estatica: termo beta*d_m com beta exatamente 0
 CFG = dict(d=384, camadas=12, cabecas=6, ctx=128, batch=8, passos=100)
-MANIFESTO_VERSAO = "alfa-modulo-manifesto-preflight-v1"
+MANIFESTO_VERSAO = "alfa-modulo-manifesto-preflight-v2"
 MANIFESTO_PADRAO = "alfa-modulo-manifesto.json"
 
 # Designacao registada (FREEZE G/H): nao confundir as tres distribuicoes.
@@ -79,7 +80,7 @@ DESIGNACAO = {
 
 # Congelamento A-E (FREEZE.md). Strings canonicas registadas no artefacto.
 FREEZE = {
-    "versao": "alfa-modulo-freeze-2026-12-20",
+    "versao": "alfa-modulo-freeze-2026-12-20-corr-m143",
     "A_tamanho": "s_m=len(modulos['treino'][m]) em bytes (1 byte=1 token), "
                  "modulo=1o componente do caminho Lib/, agregado, split "
                  "treino por hash, filtro s_m>200, fixo todo o run",
@@ -89,14 +90,14 @@ FREEZE = {
     "C_expoente": "l_m=alfa_m*ln(s_m); q=softmax(l_m/T), T=1; "
                   "A-segura-inversa alfa_m=-1+1/(1+0.3/r_m)=-0.3/(r_m+0.3); "
                   "A-loglin alfa_m=clip(a+b*ln(r_m),-2,2)",
-    "D_piso": "p_m=p_min+(1-M*p_min)*q_m, p_min=2e-4, M=144, "
-              "massa do piso=0.0288, identico nas 11 condicoes",
+    "D_piso": "p_m=p_min+(1-M*p_min)*q_m, p_min=2e-4, M=143, "
+              "massa do piso=0.0286, identico nas 11 condicoes",
     "E_divida": "d_m=clip((q_m*N-c_m)/(1+N/M),-2,2), q=softmax(base*ln s) "
                 "pre-piso; c=0,N=0 no inicio; d>0 subamostrado impulsiona; "
                 "B-alfa k=4 upd=sequencia alfa_m=clip(-0.75+4*d_m,-2,2); "
                 "B-sym beta=4 upd=passo l_m=-0.75*ln(s_m)+4*d_m",
     "F_preflight": "job preflight unico (--preflight, sem treinar) gera "
-                   "manifesto real unico: 144 modulos nomes/tamanhos "
+                   "manifesto real unico: 143 modulos nomes/tamanhos "
                    "bytes, mediana/media/sd, hash corpus/config/"
                    "manifesto SHA-256, JS real 8 dinamicas incl. JS "
                    "temporal par B-alfa/B-sym; matriz 11x8 seeds "
@@ -156,8 +157,8 @@ def alfa_segura(x):
 def inventario_modulos(modulos):
     """Inventario congelado A: modulos = dict nome->sequencia (treino) ou
     dict nome->int (teste sintetico). s_m = len(...) em bytes; ordem =
-    nomes ordenados; mediana com M par = media dos dois valores centrais
-    dos tamanhos ordenados; sd de ln(s) POPULACIONAL (denominador M)."""
+    nomes ordenados; mediana = statistics.median (M=143 impar: valor
+    central dos tamanhos ordenados); sd de ln(s) POPULACIONAL (÷M)."""
     nomes = sorted(modulos)
     tamanhos = [int(modulos[n]) if isinstance(modulos[n], (int, float))
                 else len(modulos[n]) for n in nomes]
@@ -254,7 +255,7 @@ def logits(cond, tamanhos, contagens=None, n_total=0):
 
 def probabilidades(cond, tamanhos, contagens=None, n_total=0):
     """p_m = p_min + (1-M*p_min)*q_m, q=softmax(l_m/T), T=1 (D).
-    M=144, p_min=2e-4 => massa do piso 0,0288; mesmo mecanismo nas 11
+    M=143, p_min=2e-4 => massa do piso 0,0286; mesmo mecanismo nas 11
     condicoes, 3 controlos fixos incluidos."""
     m = len(tamanhos)
     q = _softmax([v / TEMPERATURA
@@ -412,7 +413,7 @@ def hash_canonico(obj):
 
 def gerar_manifesto(inventario, corpus, js_real=None, cfg=None):
     """Manifesto UNICO do preflight (FREEZE F), selado por hash.
-    inventario = inventario_modulos(modulos['treino']) real (144);
+    inventario = inventario_modulos(modulos['treino']) real (143);
     corpus = info de exp0003.carregar_corpus() (hash_global);
     js_real = relatorio_js(tamanhos) (calculado aqui se nao vier)."""
     cfg = dict(CFG if cfg is None else cfg)
@@ -486,7 +487,7 @@ def verificar_manifesto(manifesto, inventario_local, corpus_local,
                          "hash) difere do manifesto do preflight")
     if inv_m.get("M") != M_ESPERADO or inv_m.get("min_bytes", 0) <= 200:
         raise ValueError("ABORTA: inventario do manifesto sem "
-                         "M=144/min>200")
+                         f"M={M_ESPERADO}/min>200")
     js = manifesto.get("js_real_pre_treino") or {}
     if len(js.get("js_entre_8_dinamicas") or {}) != 8 or \
             "js_par_b_alfa_b_sym_por_janela" not in \
