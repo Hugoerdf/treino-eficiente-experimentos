@@ -1,0 +1,26 @@
+name: ngpt-lite
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ngpt-lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1500, 1501, 1502, 1503, 1504, 1505, 1506, 1507, 1508, 1509, 1510, 1511]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} python -u ngpt.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ngpt-seed-${{ matrix.seed }}
+          path: lab/ngpt.json
