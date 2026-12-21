@@ -1,0 +1,27 @@
+name: combo-memoria
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  combo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1700, 1701, 1702, 1703, 1704, 1705, 1706, 1707, 1708, 1709, 1710, 1711]
+        grupo: [A, B]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && SEED=${{ matrix.seed }} GRUPO=${{ matrix.grupo }} python -u combo_memoria.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: combo-seed-${{ matrix.seed }}-${{ matrix.grupo }}
+          path: lab/combo-memoria.json
