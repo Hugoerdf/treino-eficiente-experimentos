@@ -1,0 +1,46 @@
+name: combo-bpe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u bpe.py --preflight
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manifesto-bpe
+          path: lab/bpe-manifesto.json
+  combo:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1800, 1801, 1802, 1803, 1804, 1805, 1806, 1807, 1808, 1809, 1810, 1811]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifesto-bpe
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u combo_bpe.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: combo-bpe-seed-${{ matrix.seed }}
+          path: lab/combo-bpe.json
