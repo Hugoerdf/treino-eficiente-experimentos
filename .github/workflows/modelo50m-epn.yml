@@ -18,11 +18,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python lab/bpe.py --preflight-manifesto
+      - run: python bpe.py --preflight
+        working-directory: lab
       - uses: actions/upload-artifact@v4
         with:
           name: manifesto-bpe
-          path: lab/manifesto-bpe.json
+          path: lab/bpe-manifesto.json
           if-no-files-found: error
 
   modelo50m-epn:
@@ -46,9 +47,10 @@ jobs:
           name: manifesto-bpe
           path: lab
       - name: modelo50m-epn seed ${{ matrix.seed }}
+        working-directory: lab
         env:
           SEED: ${{ matrix.seed }}
-        run: python lab/modelo50m_epn.py
+        run: python modelo50m_epn.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
