@@ -1,0 +1,57 @@
+name: modelo50m-epn
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  preflight:
+    name: preflight manifesto-bpe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - run: python lab/bpe.py --preflight-manifesto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifesto-bpe
+          path: lab/manifesto-bpe.json
+          if-no-files-found: error
+
+  modelo50m-epn:
+    needs: preflight
+    name: modelo50m-epn seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        seed: [1900, 1901, 1902, 1903, 1904, 1905, 1906, 1907]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifesto-bpe
+          path: lab
+      - name: modelo50m-epn seed ${{ matrix.seed }}
+        env:
+          SEED: ${{ matrix.seed }}
+        run: python lab/modelo50m_epn.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modelo50m-epn-${{ matrix.seed }}
+          path: lab/modelo50m-epn.json
+          if-no-files-found: ignore
