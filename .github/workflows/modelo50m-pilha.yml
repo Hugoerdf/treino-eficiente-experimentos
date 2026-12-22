@@ -3,22 +3,25 @@ name: modelo50m-pilha
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
       - name: preflight bpe
         working-directory: lab
         run: python bpe.py --preflight
       - uses: actions/upload-artifact@v4
         with:
-          name: bpe-manifesto
+          name: manifesto-bpe
           path: lab/bpe-manifesto.json
   modelo50m-pilha:
     needs: preflight
@@ -38,14 +41,14 @@ jobs:
       - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
       - uses: actions/download-artifact@v4
         with:
-          name: bpe-manifesto
+          name: manifesto-bpe
           path: lab
       - name: seed ${{ matrix.seed }} grupo ${{ matrix.grupo }}
         working-directory: lab
         env:
           SEED: ${{ matrix.seed }}
           GRUPO: ${{ matrix.grupo }}
-        run: python -u modelo50m_pilha.py
+        run: python modelo50m_pilha.py
       - if: always()
         uses: actions/upload-artifact@v4
         with:
