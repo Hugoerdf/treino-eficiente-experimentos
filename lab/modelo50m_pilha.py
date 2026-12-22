@@ -1,8 +1,12 @@
-"""50M pilha EPN+AP6+MoE (preparado 2026-12-22, NAO lancado).
+"""50M pilha EPN+AP6+MoE (preparado 2026-12-22).
 Base EPN50-BPE (1,5881 vs denso 2,0097, 8/8) vs +AP6 vs +MoE top2
-vs +AP6+MoE. Seeds 2000-2007, grupos A/B com ancora EPN50.
-Iso-params ~50,99M (MoE -0,032%). AP6: alfa -0,75 passos1-300,
-+0,10 301-600. MoE: partilhado510+4x295 top2 cap1.5 aux0.01.
+vs +AP6+MoE. Seeds 2000-2007.
+RELANCAMENTO 2026-12-22: so bracos MoE/AP6MoE (base/AP6 ja obtidos;
+MoE morreu no assert de params). Correcao: log_s_u MoE tem
+510+4x295=1690 entradas vs ff=1693 (-3/camada x16 = -48); conta
+pura corrigida, MoE = 50.968.769 (diff -16.368, -0,032%).
+AP6: alfa -0,75 passos1-300, +0,10 301-600.
+MoE: partilhado510+4x295 top2 cap1.5 aux0.01.
 """
 
 import copy, json, math, os, time
@@ -37,8 +41,10 @@ BRACOS = {
     "EPN50-MoE":   ("bpe", 1, 1, 1, 1693, 0, 1),
     "EPN50-AP6MoE":("bpe", 1, 1, 1, 1693, 1, 1),
 }
-GRUPOS = {"A": ["EPN50", "EPN50-AP6", "EPN50-MoE"],
-          "B": ["EPN50", "EPN50-AP6MoE"]}
+# Relancamento: so MoE/AP6MoE; EPN50/EPN50-AP6 ja obtidos na run
+# anterior (mesmas seeds/init/dados, loss pareavel ao fundir resultados).
+GRUPOS = {"A": ["EPN50-MoE"],
+          "B": ["EPN50-AP6MoE"]}
 E_EXP, H_SHARED, H_EXP = 4, 510, 295
 CAP_FATOR, AUX_COEF = 1.5, 0.01
 ORDENS, HASHES, ENTRADAS, DIM_TAB = (2, 3, 4), 2, 16384, 16
@@ -75,9 +81,12 @@ def params_braco(nome, ctx_bpe=CTX_BPE_ESPERADO):
                  + (D * ff + ff + ff * D + D))
         corpo = vocab * D + ctx * D + CAMADAS * bloco + 2 * D
     if moe:
-        # MLP densa 2*D*ff -> partilhado+4exp (sem bias, nGPT) + router
+        # MLP densa 2*D*ff -> partilhado+4exp (sem bias, nGPT) + router.
+        # log_s_u tambem muda: ff -> H_SHARED + E_EXP*H_EXP (1693->1690,
+        # -3/camada); omitir isto sobrecontava 48 (assert 2026-12-22).
         corpo += CAMADAS * (2 * D * (H_SHARED + E_EXP * H_EXP)
-                            + D * E_EXP + E_EXP - 2 * D * ff)
+                            + D * E_EXP + E_EXP - 2 * D * ff
+                            + (H_SHARED + E_EXP * H_EXP - ff))
     return corpo + (eng if e else 0) + (ple if p else 0)
 
 
