@@ -3,44 +3,25 @@ name: modelo50m-pilha
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  preflight-bpe:
-    name: preflight-bpe
+  preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar numpy
-        run: pip install numpy
-      - name: Baixar manifesto BPE
-        run: |
-          mkdir -p lab/bpe
-          curl -fsSL -o lab/bpe/manifesto-bpe.json "https://huggingface.co/datasets/Hugoerdf/treino-eficiente-bpe/resolve/main/manifesto-bpe.json"
-      - name: Validar manifesto BPE
+      - run: pip install numpy
+      - name: preflight bpe
         working-directory: lab
-        run: |
-          python - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          man = json.loads(Path("bpe/manifesto-bpe.json").read_text())
-          assert man["bpe_sha256"] == "fb53c7db6b7fa3c0dfe4ee2e4a3f1f8efdbb6fe07f27c6b63b46c6b5ff4bb1a7", man["bpe_sha256"]
-          assert man["vocab"] == 8192
-          for split in ("train", "val"):
-              info = man["splits"][split]
-              print(split, info)
-              assert info["bytes"] > 0 and len(info["sha256"]) == 64
-          print("manifesto BPE OK:", man["bpe_sha256"][:12])
-          PY
-
+        run: python bpe.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpe-manifesto
+          path: lab/bpe-manifesto.json
   modelo50m-pilha:
-    name: "grupo${{ matrix.grupo }}-seed${{ matrix.seed }}"
-    needs: preflight-bpe
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -54,25 +35,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar numpy e torch (CPU)
-        run: |
-          pip install numpy
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Baixar manifesto BPE
-        run: |
-          mkdir -p lab/bpe
-          curl -fsSL -o lab/bpe/manifesto-bpe.json "https://huggingface.co/datasets/Hugoerdf/treino-eficiente-bpe/resolve/main/manifesto-bpe.json"
-      - name: Rodar modelo50m_pilha
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: bpe-manifesto
+          path: lab
+      - name: seed ${{ matrix.seed }} grupo ${{ matrix.grupo }}
         working-directory: lab
         env:
           SEED: ${{ matrix.seed }}
           GRUPO: ${{ matrix.grupo }}
-        run: python modelo50m_pilha.py
-      - name: Publicar artefato
-        if: always()
+        run: python -u modelo50m_pilha.py
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: modelo50m-pilha-${{ matrix.grupo }}-seed${{ matrix.seed }}
           path: lab/modelo50m-pilha.json
           if-no-files-found: ignore
-          retention-days: 7
