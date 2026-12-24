@@ -1,0 +1,59 @@
+name: anti-curriculo-confirm
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u anti_curriculo.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anti-curriculo-manifesto
+          path: lab/anti-curriculo-manifesto.json
+  anti:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [4400, 4401, 4402, 4403, 4404, 4405, 4406, 4407, 4408, 4409, 4410, 4411]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: anti-curriculo-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u anti_curriculo.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anti-seed-${{ matrix.seed }}
+          path: lab/anti_curriculo.json
+  resumo:
+    needs: anti
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: anti-seed-*
+          path: resultados
+      - run: python lab/analisar_anti_curriculo.py
