@@ -1,7 +1,8 @@
 """Analise mecanizada BLT-lite: le blt-seed*.json recolhidos e aplica
-os gates pre-registados (FREEZE.md). Uso: python analisar_blt.py <dir>"""
+os gates pre-registados (FREEZE.md).
+Uso: python analisar_blt_cpu.py <dir>"""
 import glob, json, sys
-from blt import gate_blt
+from blt_cpu import gate_blt
 
 
 def main():

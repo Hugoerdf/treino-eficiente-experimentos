@@ -15,7 +15,7 @@ Desenho (FREEZE.md):
 - blt4: encoder local d192 L2 por patch (4 bytes causais) -> projecao
   192->384 -> backbone d384 L11 sobre 32 posicoes -> decoder local
   d192 L2 (self-attn so dentro do patch + cross-attn ao latente).
-  21.980.032 params (+2,51% vs byte, declarado), ~3,2x menos MACs
+  21.980.416 params (+2,51% vs byte, declarado), ~3,2x menos MACs
   forward que byte128, MACs semelhantes ao BPE4096 iso-bytes.
 - blt4-sem-latente: ablacao diagnostica (cross-attn so ao token nulo),
   nunca finalista; isola a contribuicao do backbone.
@@ -82,8 +82,12 @@ def params_blt4():
     dec = L_DEC * dec_bloco
     emb = 2 * 256 * D_LOCAL + 2 * PATCH * D_LOCAL
     proj = D_LOCAL * D + D
+    # cauda: pos_bb + token nulo + ln_f + ln_dec (2*D_LOCAL; faltava
+    # este termo, -384 params, e o assert rebentava so apos treinar
+    # byte/bpe nas seeds em que o BLT nao era o primeiro braco)
     return (L_BACKBONE * _params_bloco(D) + enc + dec + emb + proj
-            + N_PATCHES * D + D + 2 * D + D_LOCAL * 256 + 256)
+            + N_PATCHES * D + D + 2 * D + 2 * D_LOCAL
+            + D_LOCAL * 256 + 256)
 
 
 def _macs_bloco(d, t, mult=4):
@@ -293,6 +297,22 @@ def construir_blt(usar_latente=True):
     return BLTLite()
 
 
+def validar_params_blt(modelo=None):
+    """Assert cedo da contagem BLT contra o modelo construido.
+
+    Chamado no arranque de main() (preflight incluido), antes de
+    carregar corpus/manifesto e de treinar qualquer braco: uma
+    divergencia formula/modelo falha em segundos, nao depois de
+    ~1h de byte/bpe. A construcao extra nao perturba as seeds:
+    specs, init emparelhada e cada braco re-semeiam explicitamente.
+    """
+    if modelo is None:
+        modelo = construir_blt(usar_latente=True)
+    n_params = sum(p.numel() for p in modelo.parameters())
+    assert n_params == params_blt4(), (n_params, params_blt4())
+    return n_params
+
+
 # ---------------------------------------------------------------- treino
 def _preflight():
     """Treina merges BPE4096 so no treino (via lab/bpe.py) e sela hash."""
@@ -362,6 +382,7 @@ def main():
     import bpe as bpe_mod
     import exp0003 as base
 
+    validar_params_blt()  # assert cedo: antes de corpus e de treino
     if "--preflight" in os.sys.argv:
         _preflight(); return
     torch.set_num_threads(2)
@@ -436,7 +457,7 @@ def main():
         params = list(modelo.parameters())
         n_params = sum(p.numel() for p in params)
         if braco.startswith("blt4"):
-            assert n_params == params_blt4(), (n_params, params_blt4())
+            validar_params_blt(modelo)  # cinto: ja validado no arranque
         opt = torch.optim.AdamW(
             [{"params": [p for p in params if p.dim() >= 2],
               "weight_decay": 0.1},
