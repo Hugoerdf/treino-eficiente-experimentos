@@ -18,6 +18,18 @@ using namespace std;
 
 static const int MR = 8, NR = 32;
 
+// Scratch reutilizado: pools FORA das funcoes target(avx512...) e noinline.
+// thread_local dentro de funcao target faz o g++ do runner explodir na
+// compilacao (>1h preso); helpers simples compilam em segundos.
+__attribute__((noinline)) static vector<float>& scratch_f32() {
+  thread_local vector<float> pool[4]; thread_local int prof = 0;
+  return pool[prof++ & 3];
+}
+__attribute__((noinline)) static void scratch_u32(vector<uint32_t>*& a, vector<uint32_t>*& b) {
+  thread_local vector<uint32_t> poolA[4], poolB[4]; thread_local int prof = 0;
+  int sl = prof++ & 3; a = &poolA[sl]; b = &poolB[sl];
+}
+
 // ---------------- deteccao de CPU ----------------
 struct CpuFeat { bool avx512f=false, avx512bw=false, bf16=false, fma=false, oszmm=false; };
 static CpuFeat detect_cpu() {
@@ -175,7 +187,7 @@ static void gemm_fp32(const float* a, const float* b, float* c,
                       int M, int N, int K, bool tA, bool tB,
                       const float* bp_pre = nullptr) {
   int np = (N + NR - 1) / NR;
-  thread_local vector<float> pool[4]; thread_local int prof=0; vector<float>& bp=pool[prof++&3];
+  vector<float>& bp=scratch_f32();
   const float* bpp = bp_pre;
   if (!bpp) { if (bp.size() < (size_t)np * K * NR) bp.resize((size_t)np * K * NR); packB_fp32(b, bp.data(), K, N, tB); bpp = bp.data(); }
   if (tA) gemm_fp32_core<true>(a, bpp, c, M, N, K); else gemm_fp32_core<false>(a, bpp, c, M, N, K);
@@ -314,7 +326,7 @@ static void gemm_bf16(const float* a, const float* b, float* c,
                       int M, int N, int K, bool tA, bool tB,
                       const uint32_t* bp_pre = nullptr) {
   int mp = (M + MR - 1) / MR, np = (N + NR - 1) / NR, K2 = (K + 1) / 2;
-  thread_local vector<uint32_t> poolA[4],poolB[4]; thread_local int prof=0; int sl=prof++&3; vector<uint32_t>& ap=poolA[sl]; vector<uint32_t>& bp=poolB[sl];
+  vector<uint32_t> *pa,*pb; scratch_u32(pa,pb); vector<uint32_t>& ap=*pa; vector<uint32_t>& bp=*pb;
   if (ap.size() < (size_t)mp * K2 * MR) ap.resize((size_t)mp * K2 * MR);
   packA_bf16(a, ap.data(), M, K, tA);
   const uint32_t* bpp = bp_pre;
@@ -331,7 +343,7 @@ static void gemm_bf16_batched(const float* a, const float* b, float* c, int batc
                               int M, int N, int K, bool tA, bool tB,
                               size_t sa, size_t sb, size_t sc) {
   int mp = (M + MR - 1) / MR, np = (N + NR - 1) / NR, K2 = (K + 1) / 2;
-  thread_local vector<uint32_t> poolA[4],poolB[4]; thread_local int prof=0; int sl=prof++&3; vector<uint32_t>& ap=poolA[sl]; vector<uint32_t>& bp=poolB[sl];
+  vector<uint32_t> *pa,*pb; scratch_u32(pa,pb); vector<uint32_t>& ap=*pa; vector<uint32_t>& bp=*pb;
   if (ap.size() < (size_t)batch * mp * K2 * MR) ap.resize((size_t)batch * mp * K2 * MR);
   if (bp.size() < (size_t)batch * np * K2 * NR) bp.resize((size_t)batch * np * K2 * NR);
   #pragma omp parallel for schedule(static)
