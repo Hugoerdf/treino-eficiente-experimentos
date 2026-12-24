@@ -1,0 +1,30 @@
+name: forja-runner
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  forja-vs-autocast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Identidade do runner
+        run: |
+          lscpu | head -n 25
+          grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E 'avx512|bf16|vnni|amx' | sort -u || true
+          g++ --version | head -1
+          nproc
+      - name: PyTorch CPU
+        run: pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+      - name: FORJA passo completo vs autocast (mesmo runner)
+        run: python3 lab/forja_runner.py --passos 20 --warmup 3 --repeticoes 2
+      - name: Resumo
+        if: always()
+        run: cat resumo_forja_runner.json || echo "sem resumo"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forja-runner-resumo
+          path: resumo_forja_runner.json
+          if-no-files-found: ignore
