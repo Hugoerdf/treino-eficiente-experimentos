@@ -10,39 +10,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with:
+          python-version: "3.12"
       - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
       - run: cd lab && python -u b_alfa_confirm.py --preflight --manifesto-out b-alfa-confirm-manifesto.json
       - uses: actions/upload-artifact@v4
-        with: {name: b-alfa-confirm-manifesto, path: lab/b-alfa-confirm-manifesto.json}
-        b-alfa:
-          needs: preflight
-          runs-on: ubuntu-latest
-          timeout-minutes: 90
-          strategy:
-            fail-fast: false
-            matrix:
-              seed: [4300,4301,4302,4303,4304,4305,4306,4307,4308,4309,4310,4311]
-          steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-python@v5
-              with: {python-version: "3.12"}
-            - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
-            - uses: actions/download-artifact@v4
-              with: {name: b-alfa-confirm-manifesto, path: lab/}
-            - run: cd lab && SEED=${{ matrix.seed }} python -u b_alfa_confirm.py --manifesto b-alfa-confirm-manifesto.json
-            - uses: actions/upload-artifact@v4
-              if: always()
-              with: {name: "b-alfa-seed-${{ matrix.seed }}", path: lab/b-alfa-confirm.json}
-      resumo:
-        needs: b-alfa
-        if: always()
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        steps:
-          - uses: actions/checkout@v4
-          - uses: actions/download-artifact@v4
-            with: {pattern: b-alfa-seed-*, path: resultados/}
-          - run: python lab/analisar_b_alfa.py "resultados/**/b-alfa-confirm.json" | tee resumo.json
-          - uses: actions/upload-artifact@v4
-            with: {name: b-alfa-resumo, path: resumo.json}
+        with:
+          name: b-alfa-confirm-manifesto
+          path: lab/b-alfa-confirm-manifesto.json
+  b-alfa:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [4300, 4301, 4302, 4303, 4304, 4305, 4306, 4307, 4308, 4309, 4310, 4311]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: b-alfa-confirm-manifesto
+          path: lab/
+      - run: cd lab && SEED=${{ matrix.seed }} python -u b_alfa_confirm.py --manifesto b-alfa-confirm-manifesto.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: "b-alfa-seed-${{ matrix.seed }}"
+          path: lab/b-alfa-confirm.json
+  resumo:
+    needs: b-alfa
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "b-alfa-seed-*"
+          path: resultados/
+      - run: python lab/analisar_b_alfa.py "resultados/**/b-alfa-confirm.json" | tee resumo.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b-alfa-resumo
+          path: resumo.json
