@@ -175,9 +175,9 @@ static void gemm_fp32(const float* a, const float* b, float* c,
                       int M, int N, int K, bool tA, bool tB,
                       const float* bp_pre = nullptr) {
   int np = (N + NR - 1) / NR;
-  vector<float> bp;
+  thread_local vector<float> pool[4]; thread_local int prof=0; vector<float>& bp=pool[prof++&3];
   const float* bpp = bp_pre;
-  if (!bpp) { bp.resize((size_t)np * K * NR); packB_fp32(b, bp.data(), K, N, tB); bpp = bp.data(); }
+  if (!bpp) { if (bp.size() < (size_t)np * K * NR) bp.resize((size_t)np * K * NR); packB_fp32(b, bp.data(), K, N, tB); bpp = bp.data(); }
   if (tA) gemm_fp32_core<true>(a, bpp, c, M, N, K); else gemm_fp32_core<false>(a, bpp, c, M, N, K);
 }
 
@@ -314,10 +314,11 @@ static void gemm_bf16(const float* a, const float* b, float* c,
                       int M, int N, int K, bool tA, bool tB,
                       const uint32_t* bp_pre = nullptr) {
   int mp = (M + MR - 1) / MR, np = (N + NR - 1) / NR, K2 = (K + 1) / 2;
-  vector<uint32_t> ap((size_t)mp * K2 * MR), bp;
+  thread_local vector<uint32_t> poolA[4],poolB[4]; thread_local int prof=0; int sl=prof++&3; vector<uint32_t>& ap=poolA[sl]; vector<uint32_t>& bp=poolB[sl];
+  if (ap.size() < (size_t)mp * K2 * MR) ap.resize((size_t)mp * K2 * MR);
   packA_bf16(a, ap.data(), M, K, tA);
   const uint32_t* bpp = bp_pre;
-  if (!bpp) { bp.resize((size_t)np * K2 * NR); packB_bf16(b, bp.data(), K, N, tB); bpp = bp.data(); }
+  if (!bpp) { if (bp.size() < (size_t)np * K2 * NR) bp.resize((size_t)np * K2 * NR); packB_bf16(b, bp.data(), K, N, tB); bpp = bp.data(); }
   #pragma omp parallel for schedule(static) collapse(2)
   for (int pi = 0; pi < mp; pi++)
     for (int pj = 0; pj < np; pj++)
@@ -330,7 +331,9 @@ static void gemm_bf16_batched(const float* a, const float* b, float* c, int batc
                               int M, int N, int K, bool tA, bool tB,
                               size_t sa, size_t sb, size_t sc) {
   int mp = (M + MR - 1) / MR, np = (N + NR - 1) / NR, K2 = (K + 1) / 2;
-  vector<uint32_t> ap((size_t)batch * mp * K2 * MR), bp((size_t)batch * np * K2 * NR);
+  thread_local vector<uint32_t> poolA[4],poolB[4]; thread_local int prof=0; int sl=prof++&3; vector<uint32_t>& ap=poolA[sl]; vector<uint32_t>& bp=poolB[sl];
+  if (ap.size() < (size_t)batch * mp * K2 * MR) ap.resize((size_t)batch * mp * K2 * MR);
+  if (bp.size() < (size_t)batch * np * K2 * NR) bp.resize((size_t)batch * np * K2 * NR);
   #pragma omp parallel for schedule(static)
   for (int bt = 0; bt < batch; bt++) {
     packA_bf16(a + bt * sa, ap.data() + (size_t)bt * mp * K2 * MR, M, K, tA);
@@ -639,7 +642,8 @@ static Dispatch resolve_dispatch_calibrado() {
   if (force && !strcmp(force, "bf16") && can_bf16) return {Path::BF16, 0, 0, "forcado bf16"};
   if (!can_fp32) return {Path::SCALAR, 0, 0, "sem AVX-512/FMA/OSZMM"};
   if (!can_bf16) return {Path::FP32, 0, 0, "sem AVX512-BF16 (classe lenta observada)"};
-  double bf = calib_gemm_gflops(true), fp = calib_gemm_gflops(false);
+  double bf = 0, fp = 0; // melhor de 3 intercalado: contencao nao decide dispatch
+  for (int i = 0; i < 3; i++) { bf = max(bf, calib_gemm_gflops(true)); fp = max(fp, calib_gemm_gflops(false)); }
   double limiar = 1.2;
   if (const char* e = getenv("FORJA_BF16_LIMIAR")) limiar = atof(e);
   if (bf >= limiar * fp) return {Path::BF16, bf, fp, "BF16 rapido calibrado"};
