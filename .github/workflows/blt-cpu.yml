@@ -1,0 +1,59 @@
+name: blt-lite-patch4-cpu
+# SO workflow_dispatch: upload nao dispara nada. Publicacao futura:
+# lab/blt_cpu.py (+ lab/exp0003.py e lab/bpe.py ja no repo publico),
+# workflow por ultimo. Preflight treina merges BPE4096 so no treino e
+# sela manifesto; matriz seeds 1400-1411, 4 bracos mesmo job/runner.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Identidade do runner
+        run: |
+          uname -a; nproc; grep -m1 "model name" /proc/cpuinfo || true
+          grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx|avx2|avx512f|avx512_bf16|amx_bf16)$' | sort -u || true
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u blt_cpu.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blt-manifesto
+          path: lab/blt-manifesto.json
+  blt:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [1400, 1401, 1402, 1403, 1404, 1405, 1406, 1407, 1408, 1409, 1410, 1411]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: blt-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u blt_cpu.py
+      - name: Resumo
+        if: always()
+        run: |
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat lab/blt.json >> "$GITHUB_STEP_SUMMARY" || echo '{"erro":"sem blt.json"}' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blt-seed-${{ matrix.seed }}
+          path: lab/blt.json
