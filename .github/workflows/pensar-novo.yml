@@ -1,0 +1,59 @@
+name: pensar-novo-screening
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u pensar_novo.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pensar-novo-manifesto
+          path: lab/pensar-novo-manifesto.json
+  pensar:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [4600, 4601, 4602, 4603, 4604, 4605, 4606, 4607, 4608, 4609, 4610, 4611]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: pensar-novo-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u pensar_novo.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pensar-seed-${{ matrix.seed }}
+          path: lab/pensar_novo.json
+  resumo:
+    needs: pensar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pensar-seed-*
+          path: resultados
+      - run: python lab/analisar_pensar_novo.py
