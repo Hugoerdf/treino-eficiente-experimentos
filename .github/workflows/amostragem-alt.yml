@@ -1,0 +1,59 @@
+name: amostragem-alt-screening
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u amostragem_alt.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amostragem-alt-manifesto
+          path: lab/amostragem-alt-manifesto.json
+  amostragem:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [4500, 4501, 4502, 4503, 4504, 4505, 4506, 4507, 4508, 4509, 4510, 4511]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: amostragem-alt-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u amostragem_alt.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: amostragem-seed-${{ matrix.seed }}
+          path: lab/amostragem_alt.json
+  resumo:
+    needs: amostragem
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: amostragem-seed-*
+          path: resultados
+      - run: python lab/analisar_amostragem_alt.py
