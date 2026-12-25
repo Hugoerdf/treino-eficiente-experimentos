@@ -1,0 +1,59 @@
+name: pesquisa-lote1-et-hyperball
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u pesquisa_lote1.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pesquisa-lote1-manifesto
+          path: lab/pesquisa-lote1-manifesto.json
+  screening:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [5500, 5501, 5502, 5503, 5504, 5505, 5506, 5507, 5508, 5509, 5510, 5511]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: pesquisa-lote1-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u pesquisa_lote1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pesquisa-lote1-seed-${{ matrix.seed }}
+          path: lab/pesquisa-lote1.json
+  resumo:
+    needs: screening
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pesquisa-lote1-seed-*
+          path: resultados
+      - run: python lab/analisar_pesquisa_lote1.py
