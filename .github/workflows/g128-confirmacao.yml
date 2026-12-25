@@ -1,0 +1,60 @@
+name: g128-confirmacao-8192iso
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u g128_confirmacao.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g128-confirmacao-manifesto
+          path: lab/g128-confirmacao-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        seed: [6300, 6301, 6302, 6303, 6304, 6305, 6306, 6307, 6308, 6309, 6310, 6311]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: g128-confirmacao-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u g128_confirmacao.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g128-confirmacao-seed-${{ matrix.seed }}
+          path: lab/g128-confirmacao.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: g128-confirmacao-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_g128_confirmacao.py
