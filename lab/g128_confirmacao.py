@@ -14,11 +14,11 @@ Bracos, mesmo job/seed, ordem rodada, init aninhada simetrica:
   BASE_ISO  denso FF1792. Total 54.590.081.
   E4C       shared1344 + 4 especialistas h112 top-1.
             Largura total FF 1792 (iso-total com a baseline,
-            +router = 54.622.913, +0,06%); largura ativa 1456.
+            +router = 54.622.849, +0,06%); largura ativa 1456.
   G128      shared1344 + 128 especialistas h56 top-2.
             Largura ativa 1456 (iso-ativo com E4C; compute ativo
             +2,07% so router); largura total FF 8512, total
-            165.848.705 (3,04x baseline, declarado).
+            165.846.657 (3,04x baseline, declarado).
 Baseline ativa FF1792 > MoE 1456 (81,25%): o MoE tem de pagar a
 capacidade extra com qualidade/tempo, nao com compute escondido.
 
@@ -63,8 +63,10 @@ def params_modelo(braco):
     E, _, _ = CONFIG[braco]
     W = largura_total(braco)
     emb, pos = VOCAB * D, CTX * D
+    # Router tem peso [E,D]; o bias de balanceamento e buffer
+    # (register_buffer), nao nn.Parameter, logo nao entra na soma.
     bloco = (4 * D * D + 2 * W * D + W + 2 * D + CABECAS
-             + (D * E + E if E else 0))
+             + (D * E if E else 0))
     mtp = 2 * D + D * VOCAB
     return emb + pos + CAMADAS * bloco + 1 + mtp
 
