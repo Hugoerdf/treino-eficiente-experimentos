@@ -1,0 +1,60 @@
+name: b4-confirmacao-50m
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u b4_confirmacao.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b4-confirmacao-manifesto
+          path: lab/b4-confirmacao-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [5700, 5701, 5702, 5703, 5704, 5705, 5706, 5707, 5708, 5709, 5710, 5711]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: b4-confirmacao-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u b4_confirmacao.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b4-confirmacao-seed-${{ matrix.seed }}
+          path: lab/b4-confirmacao.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: b4-confirmacao-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_b4_confirmacao.py
