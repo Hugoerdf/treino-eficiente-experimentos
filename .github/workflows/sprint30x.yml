@@ -1,0 +1,94 @@
+name: sprint30x-honesto
+on:
+  workflow_dispatch:
+    inputs:
+      variante:
+        description: "curta (8 seeds, resultado rapido) ou confirmacao (12 seeds)"
+        required: true
+        default: "curta"
+        type: choice
+        options: ["curta", "confirmacao"]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u sprint30x.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sprint30x-manifesto
+          path: lab/sprint30x-manifesto.json
+  curta:
+    if: inputs.variante == 'curta'
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        seed: [5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: sprint30x-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u sprint30x.py --variante curta
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sprint30x-seed-${{ matrix.seed }}
+          path: lab/sprint30x.json
+  confirmacao:
+    if: inputs.variante == 'confirmacao'
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [5010, 5011, 5012, 5013, 5014, 5015, 5016, 5017, 5018, 5019, 5020, 5021]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: sprint30x-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u sprint30x.py --variante confirmacao
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sprint30x-seed-${{ matrix.seed }}
+          path: lab/sprint30x.json
+  resumo:
+    needs: [curta, confirmacao]
+    if: always() && (needs.curta.result == 'success' || needs.confirmacao.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sprint30x-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_sprint30x.py
