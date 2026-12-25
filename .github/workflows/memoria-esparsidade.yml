@@ -1,0 +1,59 @@
+name: memoria-esparsidade-lee-screening
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u memoria_esparsidade.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memoria-esparsidade-manifesto
+          path: lab/memoria-esparsidade-manifesto.json
+  lee:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [5300, 5301, 5302, 5303, 5304, 5305, 5306, 5307, 5308, 5309, 5310, 5311]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: memoria-esparsidade-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u memoria_esparsidade.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lee-seed-${{ matrix.seed }}
+          path: lab/memoria_esparsidade.json
+  resumo:
+    needs: lee
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lee-seed-*
+          path: resultados
+      - run: python lab/analisar_memoria_esparsidade.py
