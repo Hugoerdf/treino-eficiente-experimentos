@@ -27,6 +27,7 @@ jobs:
       max-parallel: 12
       matrix:
         seed: [5100, 5101, 5102, 5103, 5104, 5105, 5106, 5107, 5108, 5109, 5110, 5111]
+        grupo: [primario, placebo, diagnostico]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,11 +38,11 @@ jobs:
         with:
           name: cobertura-posicoes-manifesto
           path: lab
-      - run: cd lab && SEED=${{ matrix.seed }} python -u cobertura_posicoes.py
+      - run: cd lab && SEED=${{ matrix.seed }} GRUPO=${{ matrix.grupo }} python -u cobertura_posicoes.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cobertura-seed-${{ matrix.seed }}
+          name: cobertura-seed-${{ matrix.seed }}-${{ matrix.grupo }}
           path: lab/cobertura_posicoes.json
   resumo:
     needs: cobertura
