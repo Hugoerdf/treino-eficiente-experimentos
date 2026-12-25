@@ -6,6 +6,9 @@ import glob, json, math, statistics
 CONTROLO = "IID"
 ELEGIVEIS = ["BLOCO-RELOCADO"]
 DIAGNOSTICO = ["BLOCO-FIXO", "PASSO-64"]
+GRUPO_POR_BRACO = {"BLOCO-RELOCADO": "primario",
+                   "BLOCO-FIXO": "placebo",
+                   "PASSO-64": "diagnostico"}
 
 
 def _t95(gl):
@@ -97,10 +100,13 @@ def gate(por_braco):
     return {"veredito": "sem_promocao", "bracos": res}
 
 
-def _pares(por_seed, braco):
+def _pares(por_seed_grupo, braco):
+    """Pareia com o IID do MESMO job/grupo: tempo entre runners
+    diferentes nao e comparavel."""
+    grupo = GRUPO_POR_BRACO[braco]
     pares = []
-    for seed in sorted(por_seed):
-        r = por_seed[seed]
+    for seed in sorted(s for s, g in por_seed_grupo if g == grupo):
+        r = por_seed_grupo[(seed, grupo)]
         if "erro" in r.get(braco, {}) or "erro" in r.get(CONTROLO, {}):
             continue
         c, x = r[CONTROLO], r[braco]
@@ -118,13 +124,15 @@ def _pares(por_seed, braco):
 
 
 def main():
-    por_seed = {}
+    por_seed_grupo = {}
     for f in sorted(glob.glob("**/cobertura_posicoes.json",
                               recursive=True)):
         d = json.loads(open(f).read())
-        por_seed[d["seed"]] = {x["condicao"]: x
-                               for x in d["resultados"]}
-    por_braco = {b: _pares(por_seed, b)
+        chave = (d["seed"], d["grupo"])
+        assert chave not in por_seed_grupo, f"duplicado {chave}"
+        por_seed_grupo[chave] = {x["condicao"]: x
+                                 for x in d["resultados"]}
+    por_braco = {b: _pares(por_seed_grupo, b)
                  for b in ELEGIVEIS + DIAGNOSTICO}
     out = gate(por_braco)
     out["diagnosticos"] = {b: out["bracos"].pop(b, None)

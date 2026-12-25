@@ -56,6 +56,15 @@ from pathlib import Path
 PASSOS, BATCH, CTX = 600, 8, 128
 SEEDS = list(range(5100, 5112))
 BRACOS = ["IID", "BLOCO-RELOCADO", "BLOCO-FIXO", "PASSO-64"]
+# Correcao timeout 2h: um job por seed x grupo, sempre com o IID do
+# mesmo job para tempo pareado comparavel (nunca tempo entre runners).
+GRUPOS = {
+    "primario": ["IID", "BLOCO-RELOCADO"],
+    "placebo": ["IID", "BLOCO-FIXO"],
+    "diagnostico": ["IID", "PASSO-64"],
+}
+JANELAS_VAL = 128  # subamostra fixa; avaliacao completa estourava 2h
+LOTE_VAL = 32
 ELEGIVEIS = ["BLOCO-RELOCADO"]  # FIXO/PASSO-64 so diagnostico
 CONTROLO = "IID"
 ALVO_LOSS = 2.50
@@ -158,9 +167,10 @@ class PoliticaOffsets:
         return inicio
 
 
-def ordem_bracos(seed):
-    r = seed % len(BRACOS)
-    return BRACOS[r:] + BRACOS[:r]
+def ordem_bracos(seed, bracos=None):
+    bracos = list(bracos or BRACOS)
+    r = seed % len(bracos)
+    return bracos[r:] + bracos[:r]
 
 
 # ---------------------------------------------------------- metricas
@@ -241,7 +251,9 @@ def manifesto(corpus, inv):
            "frac_bytes_excluidos": round(frac_excl, 6),
            "n_blocos": {m: len(inicios_bloco(tamanhos[m]))
                         for m in nomes},
-           "bracos": BRACOS, "seeds": SEEDS, "alvo_loss": ALVO_LOSS,
+           "bracos": BRACOS, "grupos": GRUPOS, "seeds": SEEDS,
+           "janelas_val": JANELAS_VAL, "lote_val": LOTE_VAL,
+           "alvo_loss": ALVO_LOSS,
            "checkpoints": CHECKPOINTS,
            "formula": "P(m) prop. tamanho^-0,5 partilhada; so offset "
                       "muda (IID vs blocos sem sobreposicao)"}
@@ -271,22 +283,34 @@ def preflight():
 
 
 # ---------------------------------------------------------- treino
-def _avaliar(modelo, modulos_val, batch=32):
-    """Loss byte deterministica, janelas nao sobrepostas desde 0,
-    em batch e fora do relogio de treino."""
-    import torch
-    import torch.nn.functional as F
-    modelo.eval()
-    janelas = []
+def janelas_validacao(modulos_val):
+    """128 janelas deterministicas, uniformemente espacadas na lista
+    original (nao sobrepostas desde 0, mesma grelha de avaliacao).
+    A avaliacao completa a cada checkpoint era o custo dominante e
+    estourava o timeout de 2h; a subamostra e identica entre bracos,
+    checkpoints e seeds, logo a comparacao continua pareada."""
+    todas = []
     for m in sorted(modulos_val):
         dados = modulos_val[m]
         for ini in range(0, len(dados) - CTX - 1, CTX):
-            janelas.append((dados[ini:ini + CTX],
-                            dados[ini + 1:ini + CTX + 1]))
+            todas.append((dados[ini:ini + CTX],
+                          dados[ini + 1:ini + CTX + 1]))
+    assert len(todas) >= JANELAS_VAL, len(todas)
+    idx = [round(i * (len(todas) - 1) / (JANELAS_VAL - 1))
+           for i in range(JANELAS_VAL)]
+    assert len(set(idx)) == JANELAS_VAL
+    return [todas[i] for i in idx]
+
+
+def _avaliar(modelo, janelas):
+    """Loss byte nas janelas fixas, fora do relogio de treino."""
+    import torch
+    import torch.nn.functional as F
+    modelo.eval()
     soma, n = 0.0, 0
     with torch.no_grad():
-        for i in range(0, len(janelas), batch):
-            lote = janelas[i:i + batch]
+        for i in range(0, len(janelas), LOTE_VAL):
+            lote = janelas[i:i + LOTE_VAL]
             x = torch.stack([j[0] for j in lote])
             y = torch.stack([j[1] for j in lote])
             soma += F.cross_entropy(modelo(x).view(-1, 256), y.view(-1),
@@ -296,7 +320,7 @@ def _avaliar(modelo, modulos_val, batch=32):
     return soma / n
 
 
-def treinar(braco, seed, modulos, estado, inv, seq):
+def treinar(braco, seed, modulos, estado, inv, seq, janelas_val):
     import torch
     import torch.nn.functional as F
     import exp0003 as base
@@ -331,7 +355,7 @@ def treinar(braco, seed, modulos, estado, inv, seq):
         tempo_treino += time.perf_counter() - t0
         if passo in CHECKPOINTS:
             t_av = time.perf_counter()
-            loss_val = _avaliar(modelo, modulos["validacao"])
+            loss_val = _avaliar(modelo, janelas_val)
             tempo_avaliacao += time.perf_counter() - t_av
             curva.append({"passo": passo,
                           "tempo_treino_s": round(tempo_treino, 2),
@@ -372,6 +396,8 @@ def main():
     torch.set_num_threads(2)
     seed = int(os.environ.get("SEED", "5100"))
     assert seed in SEEDS, f"seed {seed} fora de 5100-5111"
+    grupo = os.environ.get("GRUPO", "primario")
+    assert grupo in GRUPOS, f"grupo {grupo} fora de {list(GRUPOS)}"
     _, _, corpus, modulos = base.carregar_corpus()
     inv = inventario(modulos["treino"])
     _validar_inventario(inv)
@@ -383,11 +409,13 @@ def main():
     m0 = base.Transformer(384, 12, 6, CTX)
     assert sum(p.numel() for p in m0.parameters()) == 21_441_792
     estado = copy.deepcopy(m0.state_dict())
-    ordem = ordem_bracos(seed)
+    ordem = ordem_bracos(seed, GRUPOS[grupo])
+    janelas_val = janelas_validacao(modulos["validacao"])
     res = []
     for braco in ordem:
         try:
-            res.append(treinar(braco, seed, modulos, estado, inv, seq))
+            res.append(treinar(braco, seed, modulos, estado, inv, seq,
+                               janelas_val))
         except Exception as e:  # erro num braco nao apaga os outros
             res.append({"condicao": braco, "seed": seed,
                         "elegivel": braco in ELEGIVEIS,
@@ -398,6 +426,7 @@ def main():
     res.sort(key=lambda r: BRACOS.index(r["condicao"]))
     Path("cobertura_posicoes.json").write_text(json.dumps(
         {"experimento": "COBERTURA-POSICOES-SCREENING", "seed": seed,
+         "grupo": grupo,
          "ordem": ordem, "corpus_hash": corpus["hash_global"],
          "manifesto_hash": man["hash"], "resultados": res}, indent=1))
     for r in res:
