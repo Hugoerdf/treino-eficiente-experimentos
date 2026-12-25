@@ -1,0 +1,59 @@
+name: cobertura-posicoes-screening
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u cobertura_posicoes.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-posicoes-manifesto
+          path: lab/cobertura-posicoes-manifesto.json
+  cobertura:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [5100, 5101, 5102, 5103, 5104, 5105, 5106, 5107, 5108, 5109, 5110, 5111]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: cobertura-posicoes-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u cobertura_posicoes.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura-seed-${{ matrix.seed }}
+          path: lab/cobertura_posicoes.json
+  resumo:
+    needs: cobertura
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cobertura-seed-*
+          path: resultados
+      - run: python lab/analisar_cobertura_posicoes.py
