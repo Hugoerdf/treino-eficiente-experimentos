@@ -1,0 +1,60 @@
+name: largo-confirmacao-8192
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u largo_confirmacao.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: largo-confirmacao-manifesto
+          path: lab/largo-confirmacao-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [6500, 6501, 6502, 6503, 6504, 6505, 6506, 6507, 6508, 6509, 6510, 6511]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: largo-confirmacao-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u largo_confirmacao.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: largo-confirmacao-seed-${{ matrix.seed }}
+          path: lab/largo-confirmacao.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: largo-confirmacao-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_largo_confirmacao.py
