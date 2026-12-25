@@ -1,0 +1,59 @@
+name: sprint50-qualidade-tempo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u sprint50.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sprint50-manifesto
+          path: lab/sprint50-manifesto.json
+  sprint:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [4900, 4901, 4902, 4903, 4904, 4905, 4906, 4907, 4908, 4909, 4910, 4911]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: sprint50-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u sprint50.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sprint50-seed-${{ matrix.seed }}
+          path: lab/sprint50.json
+  resumo:
+    needs: sprint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sprint50-seed-*
+          path: resultados
+      - run: python lab/analisar_sprint50.py
