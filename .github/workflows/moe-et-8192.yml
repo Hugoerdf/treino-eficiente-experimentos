@@ -1,0 +1,60 @@
+name: moe-et-8192
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u moe_et_8192.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moe-et-8192-manifesto
+          path: lab/moe-et-8192-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [6400, 6401, 6402, 6403, 6404, 6405, 6406, 6407, 6408, 6409, 6410, 6411]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: moe-et-8192-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u moe_et_8192.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moe-et-8192-seed-${{ matrix.seed }}
+          path: lab/moe-et-8192.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: moe-et-8192-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_moe_et_8192.py
