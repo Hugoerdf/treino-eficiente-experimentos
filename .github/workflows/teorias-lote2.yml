@@ -1,0 +1,59 @@
+name: teorias-lote2-dados-objetivo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u teorias_lote2.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teorias-lote2-manifesto
+          path: lab/teorias-lote2-manifesto.json
+  lote2:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [6200, 6201, 6202, 6203, 6204, 6205, 6206, 6207, 6208, 6209, 6210, 6211]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: teorias-lote2-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u teorias_lote2.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teorias-lote2-seed-${{ matrix.seed }}
+          path: lab/teorias-lote2.json
+  resumo:
+    needs: lote2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: teorias-lote2-seed-*
+          path: resultados
+      - run: python lab/analisar_teorias_lote2.py
