@@ -1,0 +1,63 @@
+name: bpe-limpo
+# SO workflow_dispatch: upload nao dispara nada. Publicar por ultimo.
+# Preflight treina merges SO no split de treino e sela manifesto;
+# matriz seed x grupo (12x3=36 jobs, byte256 ancora em cada grupo).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u bpe_limpo.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpe-limpo-manifesto
+          path: lab/bpe-limpo-manifesto.json
+  bpe-limpo:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [4700, 4701, 4702, 4703, 4704, 4705, 4706, 4707, 4708, 4709, 4710, 4711]
+        grupo: [g1, g2, g3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: bpe-limpo-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} GRUPO=${{ matrix.grupo }} python -u bpe_limpo.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bpe-limpo-${{ matrix.grupo }}-seed-${{ matrix.seed }}
+          path: lab/bpe_limpo.json
+  resumo:
+    needs: bpe-limpo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bpe-limpo-g*-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_bpe_limpo.py
