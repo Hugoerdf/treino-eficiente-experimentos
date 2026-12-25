@@ -86,7 +86,11 @@ def params_braco(braco):
         # quase iso-total face ao FFN denso (-1536/bloco, declarado).
         ffn = (2 * MOE_SHARED * D + 2 * MOE_E * MOE_EXP * D
                + D * MOE_E + MOE_E + MOE_SHARED + MOE_E * MOE_EXP)
-        scratch = 2 * N_SCRATCH * D
+        # So o parametro scratch: as N_SCRATCH posicoes extra ja
+        # estao contadas em `pos` acima. Contar 2*N_SCRATCH*D aqui
+        # duplicava 3.072 params e fazia o assert da construcao
+        # falhar (24.410.185 reais vs 24.413.257 declarados).
+        scratch = N_SCRATCH * D
     else:
         ffn = 8 * D * D + 4 * D
         scratch = 0
