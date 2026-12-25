@@ -1,0 +1,60 @@
+name: expert-choice-causal-8192
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u expert_choice_causal.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expert-choice-causal-manifesto
+          path: lab/expert-choice-causal-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [6800, 6801, 6802, 6803, 6804, 6805, 6806, 6807, 6808, 6809, 6810, 6811]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: expert-choice-causal-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u expert_choice_causal.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expert-choice-causal-seed-${{ matrix.seed }}
+          path: lab/expert-choice-causal.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: expert-choice-causal-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_expert_choice_causal.py
