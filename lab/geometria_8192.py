@@ -379,16 +379,35 @@ def construir(braco, seed):
 
 
 def _janela(toks, cumbytes, byte_offset, ctx):
+    """Janela de exatamente ctx+2 tokens, sempre.
+
+    Modulo com menos de ctx+2 tokens (ex.: ficheiro pequeno com
+    <72 tokens no CTX_LONGO ctx70) devolvia janela curta e o
+    torch.stack do lote rebentava com tensor sizes diferentes —
+    os outros bracos (ctx35/18) nao expunham porque 37/20 tokens
+    quase todo o modulo tem. Correcao: modulo curto repete
+    ciclicamente a partir do inicio (deterministico, mesma regra
+    em todos os bracos; modulo >= ctx+2 fica byte-identico ao
+    comportamento anterior). Modulo vazio vira zeros.
+    """
+    n = ctx + 2
+    if not toks:
+        return [0] * n
+    if len(toks) < n:
+        return [toks[k % len(toks)] for k in range(n)]
     i = bisect.bisect_right(cumbytes, byte_offset) - 1
-    i = max(0, min(i, len(toks) - ctx - 2))
-    return toks[i:i + ctx + 2]
+    i = max(0, min(i, len(toks) - n))
+    return toks[i:i + n]
 
 
 def _montar_lote(lote, dados_split, ctx):
     import torch
+    janelas = [_janela(*dados_split[m], j, ctx) for m, j in lote]
+    assert all(len(j) == ctx + 2 for j in janelas), (
+        f"janelas heterogeneas ctx={ctx}: "
+        f"{[len(j) for j in janelas]}")
     return torch.stack([
-        torch.tensor(_janela(*dados_split[m], j, ctx), dtype=torch.long)
-        for m, j in lote])
+        torch.tensor(j, dtype=torch.long) for j in janelas])
 
 
 def _avaliar(modelo, dados, offsets_val, ctx, vocab):
