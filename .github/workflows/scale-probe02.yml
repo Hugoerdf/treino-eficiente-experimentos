@@ -1,0 +1,70 @@
+name: scale-probe02
+# SO workflow_dispatch: upload nao dispara nada. Publicar por ultimo,
+# depois da fila CPU atual (9 frentes) fechar o suficiente.
+# Preflight sela manifesto (contagens, corpus hash, fwd/bwd por braco);
+# matriz 8 seeds x 2 pares (A=E4C+E64C mesma maquina, B=DENSO-A+G128),
+# tronco WSD 900 passos batch16 + cooldown 180 por braco.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u scale_probe02.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scale-probe02-manifesto
+          path: lab/scale-probe02-manifesto.json
+  scale-probe02:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        seed: [5600, 5601, 5602, 5603, 5604, 5605, 5606, 5607]
+        par: [A, B]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: scale-probe02-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} PAR=${{ matrix.par }} python -u scale_probe02.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-probe02-seed-${{ matrix.seed }}-${{ matrix.par }}
+          path: lab/scale_probe02.json
+  resumo:
+    needs: scale-probe02
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scale-probe02-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_scale_probe02.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-probe02-resumo
+          path: scale-probe02-resumo.json
