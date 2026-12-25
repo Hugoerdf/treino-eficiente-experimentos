@@ -391,7 +391,7 @@ def _montar_lote(lote, dados_split, ctx):
         for m, j in lote])
 
 
-def _avaliar(modelo, dados, offsets_val, ctx, VOCAB):
+def _avaliar(modelo, dados, offsets_val, ctx, vocab):
     import torch
     import torch.nn.functional as F
     modelo.eval()
