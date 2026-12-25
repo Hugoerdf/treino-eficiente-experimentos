@@ -1,0 +1,60 @@
+name: relu2-confirmacao-8192
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u relu2_confirmacao.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relu2-confirmacao-manifesto
+          path: lab/relu2-confirmacao-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [6700, 6701, 6702, 6703, 6704, 6705, 6706, 6707, 6708, 6709, 6710, 6711]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: relu2-confirmacao-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u relu2_confirmacao.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relu2-confirmacao-seed-${{ matrix.seed }}
+          path: lab/relu2-confirmacao.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: relu2-confirmacao-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_relu2_confirmacao.py
