@@ -1,0 +1,60 @@
+name: pilha-v4-vocab
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u pilha_v4.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilha-v4-manifesto
+          path: lab/pilha-v4-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [7100, 7101, 7102, 7103, 7104, 7105, 7106, 7107, 7108, 7109, 7110, 7111]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilha-v4-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u pilha_v4.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilha-v4-seed-${{ matrix.seed }}
+          path: lab/pilha-v4.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pilha-v4-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_pilha_v4.py
