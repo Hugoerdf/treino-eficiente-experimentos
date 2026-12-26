@@ -123,6 +123,25 @@ def _pares(por_seed_grupo, braco):
     return pares
 
 
+def _diagnostico_erros(por_seed_grupo):
+    """Erros por braco/seed: um n=0 nunca deve ficar sem causa."""
+    erros = {b: [] for b in ELEGIVEIS + DIAGNOSTICO}
+    for braco, grupo in GRUPO_POR_BRACO.items():
+        for (seed, g), r in sorted(por_seed_grupo.items()):
+            if g != grupo:
+                continue
+            for nome in (CONTROLO, braco):
+                if "erro" in r.get(nome, {}):
+                    erros[braco].append(
+                        {"seed": seed, "grupo": grupo, "braco": nome,
+                         "erro": r[nome]["erro"]})
+                elif nome not in r:
+                    erros[braco].append(
+                        {"seed": seed, "grupo": grupo, "braco": nome,
+                         "erro": "braco_ausente_no_artefacto"})
+    return erros
+
+
 def main():
     por_seed_grupo = {}
     for f in sorted(glob.glob("**/cobertura_posicoes.json",
@@ -137,6 +156,10 @@ def main():
     out = gate(por_braco)
     out["diagnosticos"] = {b: out["bracos"].pop(b, None)
                            for b in DIAGNOSTICO}
+    out["artefactos_por_grupo"] = {
+        g: sum(1 for _, gg in por_seed_grupo if gg == g)
+        for g in sorted(set(GRUPO_POR_BRACO.values()))}
+    out["erros"] = _diagnostico_erros(por_seed_grupo)
     print(json.dumps(out, indent=1))
 
 

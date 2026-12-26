@@ -136,8 +136,13 @@ class PoliticaOffsets:
         # RELOCADO: grelha nova por epoca (augmentation entre epocas,
         # sem alinhamento com a grelha de avaliacao desde 0).
         # FIXO: grelha 0 sempre (placebo de grelha/repeticao exata).
+        # O deslocamento tem de deixar pelo menos um bloco dentro do
+        # suporte [0, tamanho-CTX-1]. Sortear sempre em [0,128]
+        # esvaziava a fila em modulos pequenos (ex.: 129-255 bytes),
+        # fazendo BLOCO-RELOCADO falhar e o primario ficar n=0.
+        shift_max = min(CTX, self.tamanhos[i] - CTX - 1)
         shift = (random.Random(self.seed + 630000 + i * 100003
-                               + self._epoca[i]).randrange(CTX + 1)
+                               + self._epoca[i]).randrange(shift_max + 1)
                  if self.braco == "BLOCO-RELOCADO" else 0)
         fila = inicios_bloco(self.tamanhos[i], shift)
         assert fila, f"modulo {self.nomes[i]} sem blocos"
@@ -276,6 +281,14 @@ def preflight():
     inv = inventario(modulos["treino"])
     _validar_inventario(inv)
     man = manifesto(corpus, inv)
+    # Smoke puro (sem torch) de todas as politicas em todos os
+    # modulos: apanha filas vazias/suporte invalido antes da matriz.
+    for braco in BRACOS:
+        politica = PoliticaOffsets(braco, inv[0], inv[1], SEEDS[0])
+        for i, tamanho in enumerate(politica.tamanhos):
+            inicio = politica.proximo(i)
+            assert 0 <= inicio <= tamanho - CTX - 1, (
+                braco, inv[0][i], inicio, tamanho)
     Path("cobertura-posicoes-manifesto.json").write_text(
         json.dumps(man, indent=1))
     print(f"PREFLIGHT modulos={len(inv[0])} excluidos={len(inv[2])} "
