@@ -531,9 +531,13 @@ def preflight():
         loss = F.cross_entropy(
             logits.reshape(-1, config[b]["vocab"]),
             x[:, 1:-1].reshape(-1))
+        # Espelha treinar(): MTP usa ctx-1 posicoes (0..ctx-2)
+        # para prever tokens 2..ctx; x tem ctx+2 colunas, logo o
+        # alvo e x[:, 2:-1], nao x[:, 2:] (ctx alvos vs ctx-1
+        # logits -> batch 70 vs 68 em ctx35).
         loss = loss + MTP_LAMBDA * F.cross_entropy(
             modelo.cabeca_mtp(h)[:, :-1].reshape(
-                -1, config[b]["vocab"]), x[:, 2:].reshape(-1))
+                -1, config[b]["vocab"]), x[:, 2:-1].reshape(-1))
         assert math.isfinite(loss.item()), f"smoke loss {b}"
         loss.backward()
         assert all(p.grad is None or torch.isfinite(p.grad).all()
