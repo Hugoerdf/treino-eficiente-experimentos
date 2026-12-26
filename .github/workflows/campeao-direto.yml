@@ -1,0 +1,60 @@
+name: campeao-direto
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u campeao_direto.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campeao-direto-manifesto
+          path: lab/campeao-direto-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [7200, 7201, 7202, 7203, 7204, 7205, 7206, 7207, 7208, 7209, 7210, 7211]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: campeao-direto-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u campeao_direto.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campeao-direto-seed-${{ matrix.seed }}
+          path: lab/campeao-direto.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: campeao-direto-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_campeao_direto.py
