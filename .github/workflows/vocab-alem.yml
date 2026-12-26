@@ -1,0 +1,60 @@
+name: vocab-alem
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: cd lab && python -u vocab_alem.py --preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vocab-alem-manifesto
+          path: lab/vocab-alem-manifesto.json
+  matriz:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        seed: [7300, 7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310, 7311]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: vocab-alem-manifesto
+          path: lab
+      - run: cd lab && SEED=${{ matrix.seed }} python -u vocab_alem.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vocab-alem-seed-${{ matrix.seed }}
+          path: lab/vocab-alem.json
+  resumo:
+    needs: matriz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vocab-alem-seed-*
+          path: resultados
+      - run: PYTHONPATH=lab python lab/analisar_vocab_alem.py
